@@ -15,7 +15,7 @@ import custom_pie_menu as cpm
 from custom_pie_menu import styled
 cpm.initialize()
 prefs = cpm.preferences()
-assert cpm.bl_info['version'] == (1, 4, 0)
+assert cpm.bl_info['version'] == (1, 5, 0)
 assert all(kmi.properties.hold_key == kmi.type for km, kmi in cpm._keymaps)
 print('PASS: shortcuts carry their own main key into the hold handler')
 

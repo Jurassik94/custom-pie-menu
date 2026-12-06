@@ -30,6 +30,8 @@ def data_directory():
         if not config:
             raise OSError('Blender configuration folder is unavailable')
         folder = Path(config) / 'custom_pie_menu'
+    # Absolute, because Blender resolves relative image paths against the open .blend file.
+    folder = folder.resolve()
     folder.mkdir(parents=True, exist_ok=True)
     return folder
 

@@ -3,7 +3,7 @@
 param([string]$Blender = "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe")
 $root = Split-Path -Parent $PSScriptRoot
 $failed = 0
-foreach ($test in 'blender_integration', 'blender_visual_update', 'blender_hold_and_fold', 'blender_flyout', 'blender_safety_sync') {
+foreach ($test in 'blender_integration', 'blender_visual_update', 'blender_hold_and_fold', 'blender_flyout', 'blender_safety_sync', 'blender_ui_comfort') {
     $profile = Join-Path $root "tests\run_profiles\$test"
     if (Test-Path $profile) { Remove-Item -Recurse -Force $profile }
     New-Item -ItemType Directory -Force $profile | Out-Null

@@ -10,6 +10,7 @@
 !/LICENSE
 !/install.ps1
 !/install.sh
+!/docs/
 
 __pycache__/
 *.pyc
@@ -20,6 +21,7 @@ __pycache__/
 !/tests/*.py
 !/tests/run_all.ps1
 !/tests/extension_upgrade.ps1
+!/tests/record_gifs.ps1
 # Tests of other, unrelated scripts in the same working folder.
 /tests/blender_weld_*.py
 /tests/blender_quad_patch.py

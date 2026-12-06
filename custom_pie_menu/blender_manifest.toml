@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "custom_pie_menu"
-version = "1.4.0"
+version = "1.5.0"
 name = "Custom Pie Menu"
 tagline = "Build your own pie menus with commands, scripts and submenus"
 maintainer = "Jurij"

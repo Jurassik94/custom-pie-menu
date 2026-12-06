@@ -1,7 +1,7 @@
 bl_info = {
     "name": "Custom Pie Menu",
     "author": "Jurij",
-    "version": (1, 4, 0),
+    "version": (1, 5, 0),
     "blender": (4, 2, 0),
     "location": "3D View > Sidebar > Custom Pie; Preferences > Add-ons",
     "description": "Create pie menus with operators, Python scripts, hover submenus and nested menus",
@@ -76,6 +76,12 @@ SCHEMA_VERSION = 4
 SECTOR_FIELDS = ('direction', 'distance', 'color', 'opacity', 'text_color')
 _keymaps = []
 _suspend_updates = False
+# Menus edited since they were loaded or last saved with Save Configuration.
+_unsaved = False
+# uid of the menu whose shortcut is being recorded, for the Record button.
+_recording = ''
+# (keymap, keymap item) holding real operator properties while Edit Arguments is open.
+_scratch = None
 _operator_items = []
 _icon_items = []
 _menu_items = []
@@ -86,7 +92,7 @@ FOLD_SECTIONS = (
     ('show_menus', 'Menus', True),
     ('show_menu_settings', 'Menu settings', False),
     ('show_shortcut', 'Shortcut', False),
-    ('show_directions', 'Direction', True),
+    ('show_directions', 'Wheel', True),
     ('show_appearance', 'Block appearance', False),
     ('show_buttons', 'Buttons', True),
     ('show_button_settings', 'Button settings', True),
@@ -216,14 +222,20 @@ def infer_palette(menu):
     return 'THEME'
 
 
+def redraw(self=None, context=None):
+    for screen in bpy.data.screens:
+        for area in screen.areas:
+            area.tag_redraw()
+
+
 def changed(self=None, context=None):
+    global _unsaved
     if _suspend_updates:
         return
     # CollectionProperty edits do not mark preferences dirty on every Blender version.
     bpy.context.preferences.is_dirty = True
-    for screen in bpy.data.screens:
-        for area in screen.areas:
-            area.tag_redraw()
+    _unsaved = True
+    redraw()
 
 
 def binding_changed(self=None, context=None):
@@ -395,16 +407,24 @@ def capture_button_operator(operator):
 
 class CPM_Item(PropertyGroup):
     uid: StringProperty()
-    name: StringProperty(name='Label', default='New button', update=changed)
-    kind: EnumProperty(name='Action', items=KINDS, update=changed)
-    direction: EnumProperty(name='Direction', items=DIRECTIONS, update=changed)
-    icon: StringProperty(name='Icon', default='NONE', update=changed)
-    icon_only: BoolProperty(name='Icon only', update=changed)
-    inline: BoolProperty(name='Same row as previous', update=changed)
-    enabled: BoolProperty(name='Enabled', default=True, update=changed)
-    operator_id: StringProperty(name='Operator ID', default='object.shade_smooth', update=changed)
-    operator_context: EnumProperty(name='Run mode', items=RUN_MODES, update=changed)
-    properties_json: StringProperty(name='Properties (JSON)', default='{}', update=changed)
+    name: StringProperty(name='Label', default='New button', description='Text shown on the button',
+                          update=changed)
+    kind: EnumProperty(name='Action', items=KINDS, description='What the button does', update=changed)
+    direction: EnumProperty(name='Direction', items=DIRECTIONS, description='Pie direction (block) the button is in',
+                           update=changed)
+    icon: StringProperty(name='Icon', default='NONE', description="Name of one of Blender's icons; the search button lists them",
+                          update=changed)
+    icon_only: BoolProperty(name='Icon only', description='Show only the icon; the label appears as the tooltip',
+                             update=changed)
+    inline: BoolProperty(name='Same row as previous', description=(
+        'Put this button next to the previous button of its block instead of on a new row'), update=changed)
+    enabled: BoolProperty(name='Enabled', default=True, description='Show this button in the pie', update=changed)
+    operator_id: StringProperty(name='Operator ID', default='object.shade_smooth', description=(
+        'Blender command to run, for example mesh.select_mode; Find Blender Command searches them'), update=changed)
+    operator_context: EnumProperty(name='Run mode', items=RUN_MODES, description='How the command is started',
+                                    update=changed)
+    properties_json: StringProperty(name='Properties (JSON)', default='{}', description=(
+        'Arguments of the command as JSON; Edit Arguments shows them as regular fields'), update=changed)
     script: StringProperty(name='Python', default='import bpy\n\nbpy.ops.object.shade_smooth()\n', update=changed)
     submenu_id: StringProperty(name='Target menu ID', update=changed)
     custom_icon: StringProperty(name='Embedded PNG', update=changed)
@@ -417,35 +437,43 @@ class CPM_Sector(PropertyGroup):
     direction: EnumProperty(items=DIRECTIONS)
     distance: FloatProperty(name='Distance from center', description='Distance to the inner edge of the block, in UI pixels',
                             default=90, min=20, max=600, update=changed)
-    color: FloatVectorProperty(name='Block color', subtype='COLOR', size=3,
+    color: FloatVectorProperty(name='Block color', description='Background color of this block', subtype='COLOR', size=3,
                                default=(0.055, 0.065, 0.08), min=0, max=1, update=changed)
-    opacity: FloatProperty(name='Block opacity', subtype='FACTOR', default=0.94, min=0, max=1, update=changed)
-    text_color: FloatVectorProperty(name='Text color', subtype='COLOR', size=3,
+    opacity: FloatProperty(name='Block opacity', description='Opacity of this block', subtype='FACTOR', default=0.94, min=0, max=1, update=changed)
+    text_color: FloatVectorProperty(name='Text color', description='Label color of this block', subtype='COLOR', size=3,
                                     default=(0.9, 0.9, 0.9), min=0, max=1, update=changed)
 
 
 class CPM_Menu(PropertyGroup):
     uid: StringProperty()
-    name: StringProperty(name='Menu name', default='My Pie Menu', update=changed)
-    enabled: BoolProperty(name='Enabled', default=True, update=binding_changed)
+    name: StringProperty(name='Menu name', default='My Pie Menu', description='Name shown in the center of the pie',
+                          update=changed)
+    enabled: BoolProperty(name='Enabled', default=True, description='Turn this pie and its shortcut on or off',
+                          update=binding_changed)
     items: CollectionProperty(type=CPM_Item)
     active_item: IntProperty(default=0)
     edit_direction: EnumProperty(name='New button direction', items=DIRECTIONS)
-    hotkey_enabled: BoolProperty(name='Enable shortcut', default=False, update=binding_changed)
-    key: StringProperty(name='Key', default='Q', update=binding_changed)
+    hotkey_enabled: BoolProperty(name='Enable shortcut', default=False, description='Open this pie with its shortcut',
+                                  update=binding_changed)
+    key: StringProperty(name='Key', default='Q', description='Key name as Blender calls it, for example Q, F5 or ONE; '
+                         'Record sets it by pressing the key', update=binding_changed)
     ctrl: BoolProperty(name='Ctrl', default=True, update=binding_changed)
     shift: BoolProperty(name='Shift', default=True, update=binding_changed)
     alt: BoolProperty(name='Alt', update=binding_changed)
-    oskey: BoolProperty(name='OS', update=binding_changed)
-    scope: EnumProperty(name='Editor', items=SCOPES, update=binding_changed)
-    boxed: BoolProperty(name='Group backgrounds', update=changed)
-    scale: FloatProperty(name='Button height', default=1.1, min=0.7, max=2.5, update=changed)
+    oskey: BoolProperty(name='OS', description='Windows key / Cmd', update=binding_changed)
+    scope: EnumProperty(name='Editor', items=SCOPES, description='Editor in which the shortcut opens the pie',
+                        update=binding_changed)
+    boxed: BoolProperty(name='Group backgrounds', description='Draw a background behind each block of buttons',
+                        update=changed)
+    scale: FloatProperty(name='Button height', description='Height of the buttons, relative to regular Blender buttons',
+                          default=1.1, min=0.7, max=2.5, update=changed)
     sectors: CollectionProperty(type=CPM_Sector)
     # Removed in 1.4: every menu is drawn as a custom wheel. Kept only so the upgrade
     # can give menus that used 'Blender native' the theme colors they had.
     renderer: EnumProperty(items=(('CUSTOM', 'Custom wheel', ''), ('NATIVE', 'Blender native', '')),
                            default='CUSTOM', options={'HIDDEN'})
-    palette: EnumProperty(name='Colors', items=PALETTES, update=changed)
+    palette: EnumProperty(name='Colors', items=PALETTES, description='Where the colors of the wheel come from',
+                          update=changed)
     opacity: FloatProperty(name='Opacity', description='Opacity of the whole wheel with Blender theme colors; '
                            'built-in pie menus are opaque', subtype='FACTOR', default=1.0, min=0.1, max=1,
                            update=changed)
@@ -1097,10 +1125,12 @@ class CPM_OT_record_key(Operator):
     menu_id: StringProperty()
 
     def invoke(self, context, event):
+        global _recording
         context.window_manager.modal_handler_add(self)
         if context.area:
-            context.area.header_text_set('Custom Pie: press shortcut (Esc to cancel)')
-        self.report({'INFO'}, 'Press shortcut; Esc cancels')
+            context.area.header_text_set('Custom Pie: press the shortcut keys (Esc or a click cancels)')
+        _recording = self.menu_id
+        redraw()
         return {'RUNNING_MODAL'}
 
     def modal(self, context, event):
@@ -1131,24 +1161,58 @@ class CPM_OT_record_key(Operator):
         return {'FINISHED'}
 
     def cancel(self, context):
+        global _recording
+        _recording = ''
         if context.area:
             context.area.header_text_set(None)
+        redraw()
 
 
 def script_text(item, menu):
     for text in bpy.data.texts:
         if text.get('cpm_menu_id') == menu.uid and text.get('cpm_item_id') == item.uid:
+            if item.script != text.get('cpm_base', item.script) and text.as_string() == text.get('cpm_base'):
+                # The button changed elsewhere (import, reload) and the draft was not edited.
+                text.from_string(item.script)
+                text['cpm_base'] = item.script
             return text
     text = bpy.data.texts.new('CPM - ' + menu.name + ' - ' + item.name + '.py')
     text.write(item.script)
     text['cpm_menu_id'], text['cpm_item_id'] = menu.uid, item.uid
+    # The code the draft started from: Save applies a draft only over that code.
+    text['cpm_base'] = item.script
     return text
+
+
+def apply_script_drafts(context):
+    """Copy edited Text Editor drafts into their buttons; returns (applied, problems)."""
+    applied, problems = 0, []
+    for text in bpy.data.texts:
+        item = find_item(text.get('cpm_menu_id'), text.get('cpm_item_id'), context) if text.get('cpm_menu_id') else None
+        if not item or item.kind != 'SCRIPT':
+            continue
+        source = text.as_string()
+        if source == item.script:
+            continue
+        if item.script != text.get('cpm_base', item.script):
+            problems.append(item.name + ': the button changed after the draft was opened')
+            continue
+        try:
+            compile(source, text.name, 'exec')
+        except SyntaxError as exc:
+            problems.append(item.name + ': line ' + str(exc.lineno) + ': ' + str(exc.msg))
+            continue
+        item.script = source
+        text['cpm_base'] = source
+        applied += 1
+    return applied, problems
 
 
 class CPM_OT_edit_script(Operator):
     bl_idname = 'cpm.edit_script'
     bl_label = 'Edit in Text Editor'
-    bl_description = 'Open a script draft; use Apply to Pie Button in the Text Editor sidebar to save it'
+    bl_description = ('Open the code in the Text Editor; Save Configuration (or Apply to Pie Button '
+                      'in the Text Editor sidebar) copies your edits into the button')
 
     def execute(self, context):
         menu = selected_menu(context)
@@ -1158,9 +1222,15 @@ class CPM_OT_edit_script(Operator):
         text = script_text(item, menu)
         area = next((a for a in context.screen.areas if a.type == 'TEXT_EDITOR'), context.area)
         area.type = 'TEXT_EDITOR'
-        area.spaces.active.text = text
-        area.spaces.active.show_region_ui = True
-        self.report({'INFO'}, 'Edit draft, then N > Custom Pie > Apply to Pie Button')
+        space = area.spaces.active
+        space.text = text
+        space.show_region_ui = True
+        space.show_line_numbers = True
+        space.show_syntax_highlight = True
+        # Start at the first line: a new draft would otherwise be scrolled to its end.
+        text.cursor_set(0)
+        space.top = 0
+        self.report({'INFO'}, 'Edit the code, then press Save Configuration')
         return {'FINISHED'}
 
 
@@ -1182,8 +1252,90 @@ class CPM_OT_apply_script(Operator):
             self.report({'ERROR'}, 'Line ' + str(exc.lineno) + ': ' + exc.msg)
             return {'CANCELLED'}
         item.script = source
+        text['cpm_base'] = source
         self.report({'INFO'}, 'Script applied. Save configuration to keep it after restarting Blender.')
         return {'FINISHED'}
+
+
+def drop_scratch():
+    """Remove the keymap item that Edit Arguments uses to hold operator properties."""
+    global _scratch
+    if _scratch is None:
+        return
+    km, kmi = _scratch
+    _scratch = None
+    try:
+        km.keymap_items.remove(kmi)
+        if not km.keymap_items:
+            bpy.context.window_manager.keyconfigs.addon.keymaps.remove(km)
+    except (ReferenceError, RuntimeError, AttributeError):
+        pass
+
+
+def scratch_properties(identifier, values):
+    """Real OperatorProperties of a command, filled with stored values, without running it:
+    a keymap item holds them, as in the keymap editor."""
+    global _scratch
+    drop_scratch()
+    kc = bpy.context.window_manager.keyconfigs.addon
+    km = kc.keymaps.new(name='Custom Pie Arguments', space_type='EMPTY')
+    kmi = km.keymap_items.new(identifier, 'NONE', 'PRESS')
+    _scratch = (km, kmi)
+    for key, value in values.items():
+        setattr(kmi.properties, key, value)
+    return kmi
+
+
+class CPM_OT_edit_arguments(Operator):
+    bl_idname = 'cpm.edit_arguments'
+    bl_label = 'Command Arguments'
+    bl_description = "Edit the command's arguments as regular fields, like in the keymap editor"
+    bl_options = {'INTERNAL'}
+    menu_id: StringProperty(options={'SKIP_SAVE'})
+    item_id: StringProperty(options={'SKIP_SAVE'})
+
+    def invoke(self, context, event):
+        item = find_item(self.menu_id, self.item_id, context)
+        if not item or item.kind != 'OPERATOR':
+            return {'CANCELLED'}
+        try:
+            identifier, _, values = operator_properties(item)
+            kmi = scratch_properties(identifier, values)
+        except (ValueError, TypeError, AttributeError) as exc:
+            drop_scratch()
+            self.report({'ERROR'}, str(exc)[:300])
+            return {'CANCELLED'}
+        if kmi.properties is None or not any(
+                p.identifier != 'rna_type' for p in kmi.properties.bl_rna.properties):
+            drop_scratch()
+            self.report({'INFO'}, identifier + ' has no arguments')
+            return {'CANCELLED'}
+        return context.window_manager.invoke_props_dialog(
+            self, width=420, title=item.name + ': ' + identifier, confirm_text='Apply')
+
+    def draw(self, context):
+        layout = self.layout
+        if _scratch is None:
+            return
+        layout.template_keymap_item_properties(_scratch[1])
+        note = layout.row()
+        note.active = False
+        note.label(text="Grey fields are not stored: they keep Blender's defaults.", icon='INFO')
+
+    def execute(self, context):
+        item = find_item(self.menu_id, self.item_id, context)
+        try:
+            if item and _scratch is not None:
+                item.properties_json = json.dumps(capture_properties(_scratch[1].properties), ensure_ascii=False)
+        except ValueError as exc:
+            self.report({'ERROR'}, str(exc)[:300])
+            return {'CANCELLED'}
+        finally:
+            drop_scratch()
+        return {'FINISHED'}
+
+    def cancel(self, context):
+        drop_scratch()
 
 
 class CPM_OT_validate(Operator):
@@ -1235,14 +1387,18 @@ class CPM_OT_save(Operator):
         return self.execute(context)
 
     def execute(self, context):
+        applied, problems = apply_script_drafts(context)
         try:
             save_configuration(preferences(context))
             result = bpy.ops.wm.save_userpref()
         except (RuntimeError, OSError, ValueError) as exc:
             self.report({'ERROR'}, str(exc)[:300])
             return {'CANCELLED'}
-        if 'FINISHED' in result:
-            self.report({'INFO'}, 'Configuration saved')
+        if problems:
+            self.report({'WARNING'}, 'Saved; script drafts not applied: ' + '; '.join(problems)[:250])
+        elif 'FINISHED' in result:
+            self.report({'INFO'}, 'Configuration saved' + (
+                ' with ' + str(applied) + ' edited script' + ('s' if applied > 1 else '') if applied else ''))
         return result
 
 
@@ -1524,8 +1680,47 @@ def foldout(layout, prefs, field, title, summary=''):
     row.prop(prefs, field, text=title, emboss=False,
              icon='TRIA_DOWN' if expanded else 'TRIA_RIGHT')
     if summary and not expanded:
-        row.label(text=summary)
+        sub = row.row()
+        sub.alignment = 'RIGHT'
+        sub.active = False
+        sub.label(text=summary)
     return box.column(align=False) if expanded else None
+
+
+def split_column(layout):
+    """Labels on the left, fields on the right, as in Blender's own property panels."""
+    column = layout.column()
+    column.use_property_split = True
+    column.use_property_decorate = False
+    return column
+
+
+def pending_drafts(context):
+    """Script drafts edited in the Text Editor and not yet copied into their buttons."""
+    count = 0
+    for text in bpy.data.texts:
+        if text.get('cpm_menu_id'):
+            item = find_item(text.get('cpm_menu_id'), text.get('cpm_item_id'), context)
+            if item and item.kind == 'SCRIPT' and text.as_string() != item.script:
+                count += 1
+    return count
+
+
+def draw_toolbar(layout, context, fold_buttons=True):
+    unsaved = _unsaved or pending_drafts(context)
+    row = layout.row(align=True)
+    save = row.row(align=True)
+    save.alert = bool(unsaved)
+    save.operator('cpm.save_configuration', text='Save Configuration' + (' *' if unsaved else ''), icon='FILE_TICK')
+    row.operator('cpm.import_menus', text='', icon='IMPORT')
+    row.operator('cpm.export_menus', text='', icon='EXPORT')
+    if fold_buttons:
+        row.operator('cpm.fold_sections', text='', icon='TRIA_RIGHT').expanded = False
+        row.operator('cpm.fold_sections', text='', icon='TRIA_DOWN').expanded = True
+    if unsaved:
+        hint = layout.row()
+        hint.active = False
+        hint.label(text='Unsaved changes', icon='DOT')
 
 
 def draw_sync_banner(layout):
@@ -1543,131 +1738,297 @@ def draw_sync_banner(layout):
         row.operator('cpm.dismiss_notice', text='Keep Mine').what = 'STAMP'
 
 
-def draw_editor(layout, context):
-    prefs = preferences(context)
-    if not prefs:
-        layout.label(text='Enable Custom Pie Menu in Preferences')
-        return
-    layout.operator_context = 'INVOKE_DEFAULT'
-    row = layout.row(align=True)
-    row.operator('cpm.save_configuration', icon='FILE_TICK')
-    row.operator('cpm.import_menus', text='', icon='IMPORT')
-    row.operator('cpm.export_menus', text='', icon='EXPORT')
-    row.operator('cpm.fold_sections', text='', icon='TRIA_RIGHT').expanded = False
-    row.operator('cpm.fold_sections', text='', icon='TRIA_DOWN').expanded = True
-    draw_sync_banner(layout)
-    menu = selected_menu(context)
-    section = foldout(layout, prefs, 'show_menus', 'Menus', menu.name if menu else '')
-    if section is not None:
-        row = section.row()
-        row.template_list('CPM_UL_menus', '', prefs, 'menus', prefs, 'active_menu', rows=3)
-        col = row.column(align=True)
-        for action, icon in [('ADD', 'ADD'), ('DUPLICATE', 'DUPLICATE'), ('REMOVE', 'REMOVE')]:
-            col.operator('cpm.menu_edit', text='', icon=icon).action = action
+def draw_menus(layout, context, prefs, menu, item):
+    row = layout.row()
+    row.template_list('CPM_UL_menus', '', prefs, 'menus', prefs, 'active_menu', rows=3)
+    col = row.column(align=True)
+    for action, icon in [('ADD', 'ADD'), ('DUPLICATE', 'DUPLICATE'), ('REMOVE', 'REMOVE')]:
+        col.operator('cpm.menu_edit', text='', icon=icon).action = action
     if not menu:
         layout.operator('cpm.add_demo', icon='ADD')
         return
     row = layout.row(align=True)
     row.operator('cpm.open_menu', text='Open Pie', icon='PLAY').menu_id = menu.uid
     row.operator('cpm.choose_menu', text='Choose Menu', icon='VIEWZOOM')
-    section = foldout(layout, prefs, 'show_menu_settings', 'Menu settings')
-    if section is not None:
-        section.prop(menu, 'name')
-        section.prop(menu, 'angle_select')
-    box = foldout(layout, prefs, 'show_shortcut', 'Shortcut', shortcut(menu) if menu.hotkey_enabled else 'Off')
-    if box is not None:
-        row = box.row(align=True)
-        row.prop(menu, 'hotkey_enabled')
-        row.operator('cpm.record_shortcut', text='Record', icon='EVENT_K').menu_id = menu.uid
-        if menu.hotkey_enabled:
-            box.label(text='Hold ' + shortcut(menu) + ', hover, then release')
-            box.prop(menu, 'scope')
-            row = box.row(align=True)
-            for field in ('ctrl', 'shift', 'alt', 'oskey'):
-                row.prop(menu, field, toggle=True)
-            box.prop(menu, 'key')
-            for issue in binding_issues(menu, context):
-                box.label(text=issue, icon='ERROR')
-    box = foldout(layout, prefs, 'show_directions', 'Direction', menu.edit_direction)
-    if box is not None:
-        for line in (('NW', 'N', 'NE'), ('W', None, 'E'), ('SW', 'S', 'SE')):
-            row = box.row(align=True)
-            for direction in line:
-                if direction is None:
-                    row.label(text='Pie', icon='MENU_PANEL')
-                    continue
-                count = sum(1 for _, depth in direction_tree(menu, direction) if not depth)
-                row.operator('cpm.select_direction', text=str(count), icon_value=assets.direction_icon(direction),
-                             depress=menu.edit_direction == direction).direction = direction
+
+
+def draw_menu_settings(layout, context, prefs, menu, item):
+    column = split_column(layout)
+    column.prop(menu, 'name', text='Name')
+    column.prop(menu, 'angle_select')
+
+
+def draw_shortcut(layout, context, prefs, menu, item):
+    recording = _recording == menu.uid
+    row = layout.row(align=True)
+    row.prop(menu, 'hotkey_enabled', text='Enabled')
+    record = row.row(align=True)
+    record.alert = recording
+    record.operator('cpm.record_shortcut', text='Press keys… (Esc cancels)' if recording else 'Record',
+                    icon='REC' if recording else 'EVENT_K', depress=recording).menu_id = menu.uid
+    if not menu.hotkey_enabled:
+        return
+    hint = layout.row()
+    hint.active = False
+    hint.label(text='Hold ' + shortcut(menu) + ', point at a button, release')
+    row = layout.row(align=True)
+    for field in ('ctrl', 'shift', 'alt', 'oskey'):
+        row.prop(menu, field, toggle=True)
+    column = split_column(layout)
+    column.prop(menu, 'key')
+    column.prop(menu, 'scope')
+    for issue in binding_issues(menu, context):
+        layout.label(text=issue, icon='ERROR')
+
+
+def preview_text(menu, direction):
+    """First button of a direction and how many more it has, for the wheel preview."""
+    tops = [i for i, depth in direction_tree(menu, direction) if not depth]
+    if not tops:
+        return '·'
+    first = tops[0]
+    text = '—' if first.kind == 'SEPARATOR' else first.name
+    return text + ('  +' + str(len(tops) - 1) if len(tops) > 1 else '')
+
+
+def draw_wheel(layout, context, prefs, menu, item):
+    """The pie seen from above: each cell is a direction with its first button; click to select."""
+    column = layout.column(align=True)
+    for line in (('NW', 'N', 'NE'), ('W', None, 'E'), ('SW', 'S', 'SE')):
+        row = column.row(align=True)
+        row.scale_y = 1.3
+        for direction in line:
+            if direction is None:
+                center = row.row(align=True)
+                center.enabled = False
+                center.operator('cpm.select_direction', text=menu.name, icon='MENU_PANEL').direction = menu.edit_direction
+                continue
+            row.operator('cpm.select_direction', text=preview_text(menu, direction),
+                         icon_value=assets.direction_icon(direction),
+                         depress=menu.edit_direction == direction).direction = direction
+    hint = layout.row()
+    hint.active = False
+    hint.label(text='Selected: ' + DIRECTION_NAMES[menu.edit_direction] + '. New buttons go here.')
+
+
+def draw_appearance(layout, context, prefs, menu, item):
+    column = split_column(layout)
+    column.prop(menu, 'palette')
+    if menu.palette == 'THEME':
+        column.prop(menu, 'opacity', slider=True)
+    column.prop(menu, 'boxed')
+    column.prop(menu, 'scale')
     sector = sector_settings(menu, menu.edit_direction)
-    style = foldout(layout, prefs, 'show_appearance', 'Block appearance', menu.edit_direction)
-    if style is not None:
-        style.prop(menu, 'palette')
-        if menu.palette == 'THEME':
-            style.prop(menu, 'opacity', slider=True)
-        if sector:
-            colors = style.column()
-            colors.prop(sector, 'distance', slider=True)
-            if menu.palette == 'BLOCKS':
-                colors.prop(sector, 'color')
-                colors.prop(sector, 'opacity', slider=True)
-                colors.prop(sector, 'text_color')
-            colors.operator('cpm.reset_sector', text='Reset This Block', icon='LOOP_BACK')
-        style.prop(menu, 'boxed')
-        style.prop(menu, 'scale')
-    section = foldout(layout, prefs, 'show_buttons', 'Buttons', str(len(menu.items)))
-    if section is not None:
-        draw_button_tree(section, menu)
-    item = selected_item(menu)
-    if not item:
-        layout.label(text='Choose a direction, then + to add a button')
-        return
-    box = foldout(layout, prefs, 'show_button_settings', 'Button settings', item.name)
-    if box is None:
-        return
-    box.prop(item, 'name')
-    box.prop(item, 'kind')
+    if sector:
+        layout.label(text='Block: ' + DIRECTION_NAMES[menu.edit_direction], icon_value=assets.direction_icon(menu.edit_direction))
+        column = split_column(layout)
+        column.prop(sector, 'distance', slider=True)
+        if menu.palette == 'BLOCKS':
+            column.prop(sector, 'color')
+            column.prop(sector, 'opacity', slider=True)
+            column.prop(sector, 'text_color')
+        layout.operator('cpm.reset_sector', text='Reset This Block', icon='LOOP_BACK')
+
+
+def draw_buttons(layout, context, prefs, menu, item):
+    draw_button_tree(layout, menu)
+    if not menu.items:
+        layout.label(text='Choose a direction, then + to add a button', icon='INFO')
+
+
+def draw_button_settings(layout, context, prefs, menu, item):
+    column = split_column(layout)
+    column.prop(item, 'name')
+    column.prop(item, 'kind')
     parent = item_parent(menu, item)
-    row = box.row(align=True)
     if parent:
+        row = layout.row(align=True)
         row.label(text='In list: ' + parent.name, icon='RIGHTARROW_THIN')
         row.operator('cpm.set_parent', text='Move…', icon='FORWARD')
     else:
+        row = column.row(align=True)
         row.prop(item, 'direction')
         row.operator('cpm.set_parent', text='', icon='RIGHTARROW_THIN')
-        box.prop(item, 'inline')
-    icons = foldout(box, prefs, 'show_button_icons', 'Icons')
-    if icons is not None:
-        row = icons.row(align=True)
-        row.prop(item, 'icon')
-        target_operator(row, 'cpm.search_icon', menu, item, text='', icon=icon_id(item.icon) if item.icon != 'NONE' else 'VIEWZOOM')
-        row = icons.row(align=True)
-        target_operator(row, 'cpm.import_icon', menu, item, text='Load Custom Icon', icon='FILE_IMAGE')
-        if item.custom_icon:
-            target_operator(row, 'cpm.clear_icon', menu, item, text='', icon='X')
-            icons.label(text=item.custom_icon_name or 'Embedded icon', icon_value=assets.preview_icon(item.custom_icon))
-        icons.prop(item, 'icon_only')
-    box = foldout(box, prefs, 'show_button_action', 'Action')
-    if box is None:
-        return
+        column.prop(item, 'inline')
+
+
+def draw_button_icons(layout, context, prefs, menu, item):
+    row = layout.row(align=True)
+    row.prop(item, 'icon')
+    target_operator(row, 'cpm.search_icon', menu, item, text='', icon=icon_id(item.icon) if item.icon != 'NONE' else 'VIEWZOOM')
+    row = layout.row(align=True)
+    target_operator(row, 'cpm.import_icon', menu, item, text='Load Custom Icon', icon='FILE_IMAGE')
+    if item.custom_icon:
+        target_operator(row, 'cpm.clear_icon', menu, item, text='', icon='X')
+        layout.label(text=item.custom_icon_name or 'Embedded icon', icon_value=assets.preview_icon(item.custom_icon))
+    layout.prop(item, 'icon_only')
+
+
+def arguments_summary(item):
+    try:
+        values = json.loads(item.properties_json or '{}')
+    except ValueError:
+        return 'Invalid JSON'
+    if not isinstance(values, dict) or not values:
+        return 'Defaults'
+    return ', '.join(k + '=' + json.dumps(v, ensure_ascii=False) for k, v in values.items())
+
+
+def draw_button_action(layout, context, prefs, menu, item):
     if item.kind == 'OPERATOR':
-        target_operator(box, 'cpm.search_operator', menu, item, text='Find Blender Command', icon='VIEWZOOM')
-        box.prop(item, 'operator_id')
-        box.prop(item, 'operator_context')
-        box.prop(item, 'properties_json')
+        target_operator(layout, 'cpm.search_operator', menu, item, text='Find Blender Command', icon='VIEWZOOM')
+        column = split_column(layout)
+        column.prop(item, 'operator_id', text='Command')
+        column.prop(item, 'operator_context')
+        box = layout.box()
+        row = box.row(align=True)
+        row.label(text='Arguments')
+        target_operator(row, 'cpm.edit_arguments', menu, item, text='Edit…', icon='PREFERENCES')
+        summary = box.row()
+        summary.active = False
+        summary.label(text=arguments_summary(item))
+        box.prop(item, 'properties_json', text='JSON')
     elif item.kind == 'SCRIPT':
-        box.operator('cpm.edit_script', icon='TEXT')
-        box.label(text=str(len(item.script.splitlines())) + ' lines saved in this button')
-        box.label(text='Text Editor > N > Custom Pie > Apply')
+        layout.operator('cpm.edit_script', icon='TEXT')
+        hint = layout.column(align=True)
+        hint.active = False
+        hint.label(text=str(len(item.script.splitlines())) + ' lines saved in this button')
+        hint.label(text='Save Configuration copies Text Editor edits here')
     elif item.kind == 'SUBMENU':
         target = find_menu(item.submenu_id, context)
-        target_operator(box, 'cpm.select_submenu', menu, item,
+        target_operator(layout, 'cpm.select_submenu', menu, item,
                         text=target.name if target else 'Choose Submenu', icon='MENU_PANEL')
     elif item.kind == 'FLYOUT':
-        box.label(text=str(len(child_items(menu, item.uid))) + ' buttons; the list opens on hover')
-        box.operator('cpm.item_edit', text='Add Button to This List', icon='ADD').action = 'ADD_CHILD'
+        layout.label(text=str(len(child_items(menu, item.uid))) + ' buttons; the list opens on hover')
+        layout.operator('cpm.item_edit', text='Add Button to This List', icon='ADD').action = 'ADD_CHILD'
     if item.kind not in {'SEPARATOR', 'FLYOUT'}:
-        box.operator('cpm.validate_button', icon='CHECKMARK')
+        layout.operator('cpm.validate_button', icon='CHECKMARK')
+
+
+# (fold field, draw function, summary, needs, parent field) in drawing order. "needs" is
+# 'menu' or 'item': the section is shown only when a menu / a button is selected.
+SECTIONS = (
+    ('show_menus', draw_menus, lambda menu, item: menu.name if menu else '', None, None),
+    ('show_menu_settings', draw_menu_settings, None, 'menu', None),
+    ('show_shortcut', draw_shortcut, lambda menu, item: shortcut(menu) if menu.hotkey_enabled else 'Off', 'menu', None),
+    ('show_directions', draw_wheel, lambda menu, item: DIRECTION_NAMES[menu.edit_direction], 'menu', None),
+    ('show_appearance', draw_appearance, None, 'menu', None),
+    ('show_buttons', draw_buttons, lambda menu, item: str(len(menu.items)), 'menu', None),
+    ('show_button_settings', draw_button_settings, lambda menu, item: item.name, 'item', None),
+    ('show_button_icons', draw_button_icons, None, 'item', 'show_button_settings'),
+    ('show_button_action', draw_button_action, lambda menu, item: KIND_NAMES[item.kind], 'item', 'show_button_settings'),
+)
+SECTION_TITLES = {field: title for field, title, _ in FOLD_SECTIONS}
+SECTION_DEFAULTS = {field: default for field, _, default in FOLD_SECTIONS}
+KIND_NAMES = {kind[0]: kind[1] for kind in KINDS}
+
+
+def section_state(context):
+    menu = selected_menu(context)
+    return menu, selected_item(menu) if menu else None
+
+
+def section_available(needs, menu, item):
+    return needs is None or (needs == 'menu' and menu is not None) or (needs == 'item' and item is not None)
+
+
+def draw_editor(layout, context):
+    """The editor in the add-on preferences: every section folds with its arrow."""
+    prefs = preferences(context)
+    if not prefs:
+        layout.label(text='Enable Custom Pie Menu in Preferences')
+        return
+    layout.operator_context = 'INVOKE_DEFAULT'
+    draw_toolbar(layout, context)
+    draw_sync_banner(layout)
+    menu, item = section_state(context)
+    holders = {None: layout}
+    for field, draw, summary, needs, parent in SECTIONS:
+        holder = holders.get(parent)
+        if holder is None or not section_available(needs, menu, item):
+            continue
+        body = foldout(holder, prefs, field, SECTION_TITLES[field], summary(menu, item) if summary else '')
+        holders[field] = body
+        if body is not None:
+            draw(body, context, prefs, menu, item)
+
+
+class CPM_PT_editor(Panel):
+    bl_label = 'Custom Pie Menu'
+    bl_idname = 'CPM_PT_editor'
+    bl_space_type = 'VIEW_3D'
+    bl_region_type = 'UI'
+    bl_category = 'Custom Pie'
+
+    def draw(self, context):
+        layout = self.layout
+        if not preferences(context):
+            layout.label(text='Enable Custom Pie Menu in Preferences')
+            return
+        layout.operator_context = 'INVOKE_DEFAULT'
+        draw_toolbar(layout, context, fold_buttons=False)
+        draw_sync_banner(layout)
+
+
+def section_panel(field, draw, summary, needs, parent):
+    """A sidebar subpanel for one editor section: it folds like Blender's own panels
+    (Ctrl+click folds the others, the state is kept with the screen layout)."""
+    def poll(cls, context):
+        return preferences(context) is not None and section_available(needs, *section_state(context))
+
+    def draw_header_preset(self, context):
+        if summary:
+            text = summary(*section_state(context))
+            if text:
+                row = self.layout.row()
+                row.active = False
+                row.label(text=text[:24])
+
+    def draw_panel(self, context):
+        self.layout.operator_context = 'INVOKE_DEFAULT'
+        menu, item = section_state(context)
+        draw(self.layout, context, preferences(context), menu, item)
+
+    name = 'CPM_PT_' + field[len('show_'):]
+    return type(name, (Panel,), {
+        'bl_idname': name, 'bl_label': SECTION_TITLES[field], 'bl_space_type': 'VIEW_3D',
+        'bl_region_type': 'UI', 'bl_category': 'Custom Pie',
+        'bl_parent_id': 'CPM_PT_' + parent[len('show_'):] if parent else 'CPM_PT_editor',
+        'bl_options': set() if SECTION_DEFAULTS[field] else {'DEFAULT_CLOSED'},
+        'poll': classmethod(poll), 'draw_header_preset': draw_header_preset, 'draw': draw_panel})
+
+
+SECTION_PANELS = tuple(section_panel(*section) for section in SECTIONS)
+
+
+class CPM_PT_text(Panel):
+    bl_label = 'Pie Script'
+    bl_idname = 'CPM_PT_text'
+    bl_space_type = 'TEXT_EDITOR'
+    bl_region_type = 'UI'
+    # First in the Text tab, which the Text Editor sidebar opens with.
+    bl_category = 'Text'
+    bl_order = -1
+
+    @classmethod
+    def poll(cls, context):
+        text = getattr(context.space_data, 'text', None)
+        return text is not None and bool(text.get('cpm_menu_id'))
+
+    def draw(self, context):
+        layout = self.layout
+        text = context.space_data.text
+        item = find_item(text.get('cpm_menu_id'), text.get('cpm_item_id'), context) if text else None
+        if item:
+            layout.label(text='Button: ' + item.name)
+            layout.operator('cpm.save_configuration', icon='FILE_TICK')
+            layout.operator('cpm.apply_script', icon='CHECKMARK')
+            hint = layout.column(align=True)
+            hint.active = False
+            hint.label(text='Save Configuration applies the code')
+            hint.label(text='Back to the 3D View: Shift F5')
+        else:
+            layout.label(text='Open a script from the pie editor')
 
 
 class CPM_Preferences(AddonPreferences):
@@ -1683,7 +2044,7 @@ class CPM_Preferences(AddonPreferences):
 
 
 for _field, _title, _default in FOLD_SECTIONS:
-    CPM_Preferences.__annotations__[_field] = BoolProperty(name=_title, default=_default, update=changed)
+    CPM_Preferences.__annotations__[_field] = BoolProperty(name=_title, default=_default, update=redraw)
 
 
 class CPM_OT_fold_sections(Operator):
@@ -1701,37 +2062,6 @@ class CPM_OT_fold_sections(Operator):
         for field, _, _ in FOLD_SECTIONS:
             setattr(prefs, field, self.expanded)
         return {'FINISHED'}
-
-
-class CPM_PT_editor(Panel):
-    bl_label = 'Custom Pie Menu'
-    bl_idname = 'CPM_PT_editor'
-    bl_space_type = 'VIEW_3D'
-    bl_region_type = 'UI'
-    bl_category = 'Custom Pie'
-
-    def draw(self, context):
-        draw_editor(self.layout, context)
-
-
-class CPM_PT_text(Panel):
-    bl_label = 'Pie Script'
-    bl_idname = 'CPM_PT_text'
-    bl_space_type = 'TEXT_EDITOR'
-    bl_region_type = 'UI'
-    bl_category = 'Custom Pie'
-
-    def draw(self, context):
-        layout = self.layout
-        text = context.space_data.text
-        item = find_item(text.get('cpm_menu_id'), text.get('cpm_item_id'), context) if text else None
-        if item:
-            layout.label(text='Button: ' + item.name)
-            layout.operator('cpm.apply_script', icon='CHECKMARK')
-            layout.operator('cpm.save_configuration', icon='FILE_TICK')
-            layout.label(text='Switch back to 3D View: Shift F5')
-        else:
-            layout.label(text='Open a script from the pie editor')
 
 
 class CPM_OT_import_icon(Operator, ImportHelper):
@@ -1998,11 +2328,12 @@ def saved_elsewhere():
 
 
 def save_configuration(prefs):
-    global _seen_stamp
+    global _seen_stamp, _unsaved
     stamp = new_stamp()
     prefs.config_stamp = stamp
     write_configuration(configuration_path(), prefs, stamp)
     _seen_stamp = stamp
+    _unsaved = False
 
 
 def replace_menus(prefs, menus, stamp):
@@ -2019,6 +2350,8 @@ def replace_menus(prefs, menus, stamp):
     prefs.active_menu = 0
     prefs.config_stamp = stamp
     _seen_stamp = stamp
+    global _unsaved
+    _unsaved = False
 
 
 def sync_on_startup(prefs):
@@ -2050,10 +2383,10 @@ CLASSES = (CPM_Item, CPM_Sector, CPM_Menu, CPM_Preferences, CPM_OT_open, CPM_OT_
            CPM_OT_fold_direction, CPM_OT_set_parent, CPM_OT_pick_up, CPM_OT_place, CPM_OT_direction,
            CPM_OT_search_operator, CPM_OT_search_icon, CPM_OT_submenu,
            CPM_OT_record_key, CPM_OT_edit_script, CPM_OT_apply_script,
-           CPM_OT_validate, CPM_OT_save, CPM_OT_load_saved, CPM_OT_dismiss, CPM_OT_export, CPM_OT_import,
+           CPM_OT_edit_arguments, CPM_OT_validate, CPM_OT_save, CPM_OT_load_saved, CPM_OT_dismiss, CPM_OT_export, CPM_OT_import,
            CPM_OT_demo, CPM_OT_import_icon, CPM_OT_clear_icon, CPM_OT_reset_sector,
            CPM_OT_add_from_button, CPM_OT_fold_sections,
-           CPM_UL_menus, CPM_PT_editor, CPM_PT_text)
+           CPM_UL_menus, CPM_PT_editor, *SECTION_PANELS, CPM_PT_text)
 
 
 def backup(prefs, label):
@@ -2094,6 +2427,9 @@ def initialize():
                 create_demo(prefs)
             prefs.initialized = True
         rebuild_keymaps()
+        # Loading and upgrading are not edits of the user's.
+        global _unsaved
+        _unsaved = False
     return None
 
 
@@ -2178,6 +2514,7 @@ def unregister():
     if bpy.app.timers.is_registered(initialize):
         bpy.app.timers.unregister(initialize)
     clear_keymaps()
+    drop_scratch()
     try:
         bpy.types.UI_MT_button_context_menu.remove(draw_button_context)
     except (ValueError, AttributeError):

@@ -19,7 +19,7 @@
     .\install.ps1 -Blender "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"
 
 .EXAMPLE
-    .\install.ps1 -Zip "$HOME\Downloads\CustomPieMenu-1.4.0.zip"
+    .\install.ps1 -Zip "$HOME\Downloads\CustomPieMenu-1.5.0.zip"
 #>
 [CmdletBinding()]
 param(

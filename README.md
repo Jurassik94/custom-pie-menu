@@ -10,6 +10,10 @@ A Blender add-on for building your own pie menus: Blender commands with their se
 
 Requires **Blender 4.2 or newer** (tested with 4.2 LTS, 4.5 and 5.2 LTS). License: GPL-2.0-or-later.
 
+![A real set of pies: hold the key, point, release](docs/user_pies.gif)
+
+*Two pies from a working setup: **MAIN** on the 1 key (with a **UV** hover list) and **SNAP AND ORIENT** on the ` key, buttons with custom icons and commands of other add-ons.*
+
 ## Installation
 
 Pick one of the three ways. Close Blender before using the terminal installers.
@@ -48,11 +52,11 @@ Blender's own **Allow Online Access** setting is not changed; the installer allo
 The same from a terminal, without network access:
 
 ```powershell
-.\install.ps1 -Zip "$HOME\Downloads\CustomPieMenu-1.4.0.zip"
+.\install.ps1 -Zip "$HOME\Downloads\CustomPieMenu-1.5.0.zip"
 ```
 
 ```sh
-sh install.sh --zip ~/Downloads/CustomPieMenu-1.4.0.zip
+sh install.sh --zip ~/Downloads/CustomPieMenu-1.5.0.zip
 ```
 
 ### C. Add the repository in Blender
@@ -93,27 +97,50 @@ The modifiers (Ctrl, Shift…) may be released early; the pie stays open while t
 
 **Open Pie** in the editor (or **F3 → Custom Pie: Choose Menu**) opens a pie for clicking instead: click a button, **Tab / Shift+Tab** and **Enter** select with the keyboard, **Esc** goes back.
 
+### Adding a command
+
+The quickest way: **right-click any Blender button or menu item → Add to Custom Pie Menu…**, choose the pie and the direction, **OK**. The command is copied with its current arguments.
+
+![Right-click a menu item, add it to a pie and run it from the pie](docs/add_command.gif)
+
+Or in the editor: pick a direction on the **Wheel**, **Add**, then **Find Blender Command**. **Edit…** next to *Arguments* shows the command's arguments as regular fields.
+
+![Add a button in the editor, find a command and set its arguments](docs/add_command_editor.gif)
+
 ### The editor
 
-Press **N** in the 3D Viewport and open the **Custom Pie** tab (the same editor is in the add-on's preferences). Sections fold with their arrows; the two arrows next to Save Configuration fold or unfold all of them.
+Press **N** in the 3D Viewport and open the **Custom Pie** tab (the same editor is in the add-on's preferences). Each section is a panel: click its header to fold it, Ctrl+click to fold all the others, drag the grip to reorder. In the preferences, the two arrows next to Save Configuration fold or unfold all sections.
+
+**Save Configuration** turns red with a `*` while there are unsaved changes (menus, or script drafts in the Text Editor).
 
 - **Menus** — the list of pies. **+** adds, the copy icon duplicates, **−** removes. The checkbox turns a pie and its shortcut off.
 - **Menu settings** — the name shown in the pie's center, and **Select by direction**: like built-in pies, the pointer's direction picks a block that holds a single button, so you do not need to touch it.
-- **Shortcut** — **Record** and press the keys; Esc cancels. Only keyboard keys can open a pie (a mouse button would take over clicking in the editor). Choose the editor it works in; conflicts with other pies or Blender shortcuts are listed in red.
-- **Direction** — the 3×3 grid picks the direction for new buttons and for **Block appearance**. Numbers show how many buttons each direction has.
+- **Shortcut** — **Record**, then press the keys: the button reads *Press keys…* while it waits; Esc or a click cancels. Only keyboard keys can open a pie (a mouse button would take over clicking in the editor). Choose the editor it works in; conflicts with other pies or Blender shortcuts are listed in red.
+- **Wheel** — the pie seen from above: each cell is a direction with its first button and how many more it has (`Move +2`). Click a cell to select the direction for new buttons and for **Block appearance**.
 - **Block appearance** — **Colors**: *Blender theme* (like built-in pies, with one opacity for the whole wheel) or *Per-block colors* (color, opacity and text color per direction). **Distance from center** moves the selected block. **Group backgrounds** and **Button height** apply to the whole pie.
 - **Buttons** — every button, grouped by direction. **+** on a direction adds a button there. The grip icon picks a button up; then click where it should go (after a button, into a submenu list or first in a direction). The checkbox hides a button without deleting it.
 - **Button settings** — label, action type, direction, **Same row as previous** (several buttons in one row), icons and the action itself.
 
 ### Button types
 
-- **Blender command** — **Find Blender Command** searches all operators, including other add-ons'. **Properties (JSON)** holds arguments, for example `{"type": "VERT"}`. **Run mode**: *Interactive* (like a menu button: modal tools follow the mouse), *Immediate* (stored arguments, no dialogs) or *Run, then adjust (F9)* (opens the Adjust Last Operation panel). **Validate Button** checks the command without running it.
-- **Python script** — **Edit in Text Editor** opens the code; edit it, then **Text Editor → N → Custom Pie → Apply to Pie Button**. The script gets `bpy`, `context` (`C`) and `bpy.data` (`D`).
+- **Blender command** — **Find Blender Command** searches all operators, including other add-ons'. **Arguments → Edit…** opens the command's arguments as fields, like in the keymap editor; only fields you change (shown bright) are stored, the grey ones keep Blender's defaults. The same arguments are in the **JSON** field, for example `{"type": "VERT"}`. **Run mode**: *Interactive* (like a menu button: modal tools follow the mouse), *Immediate* (stored arguments, no dialogs) or *Run, then adjust (F9)* (opens the Adjust Last Operation panel). **Validate Button** checks the command without running it.
+- **Python script** — see below.
 - **Pie submenu** — replaces the wheel with another of your pies.
 - **Submenu list (hover)** — shows its own list of buttons beside it when the pointer rests on it; lists can contain lists.
 - **Spacer** — empty space in a block.
 
 Right-click a Blender button (a menu item, a tool, Add → Mesh → Cube…) and choose **Add to Custom Pie Menu…** to add it with its current arguments to a pie, direction or list.
+
+### Python script buttons
+
+1. Add a button and set **Action** to **Python script**.
+2. **Edit in Text Editor** opens the code (the current area becomes a Text Editor if there is none).
+3. Write the code, then press **Save Configuration** (in the editor, or in the Text Editor sidebar → *Text* tab → **Pie Script**). It copies the code into the button; code with a syntax error is not copied and the error is reported. **Apply to Pie Button** copies it without saving.
+4. **Shift F5** brings the 3D Viewport back.
+
+The script gets `bpy`, `context` (`C`) and `bpy.data` (`D`), runs in the editor where the pie was opened and is one Ctrl+Z step.
+
+![Write a script for a pie button and run it](docs/script_button.gif)
 
 **Custom icons**: Button settings → Icons → **Load Custom Icon** (PNG, JPEG, BMP, TGA, TIFF; PNG with transparency works best). The image is embedded in the button, so exports carry it.
 

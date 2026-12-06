@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/Jurassik94/custom-pie-menu/main/install.sh | sh
 #   sh install.sh --blender /path/to/blender
-#   sh install.sh --zip ~/Downloads/CustomPieMenu-1.4.0.zip
+#   sh install.sh --zip ~/Downloads/CustomPieMenu-1.5.0.zip
 #
 # Default: adds the add-on's GitHub repository to Blender's extension repositories and
 # installs the extension from it, so updates show up in Blender (Preferences > Get

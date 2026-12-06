@@ -16,6 +16,7 @@ FROZEN = {
     'CustomPieMenu-1.3.0.zip': 'd2d02011040ae166091bf46a3af9bfddca0efeb11e09def5b587623b2623b476',
     'CustomPieMenu-1.3.1.zip': '01bce8b48322a6b3b85d67545becd66eae0686673f21b2ff07e8300b488d1111',
     'CustomPieMenu-1.3.2.zip': '15dc2bbf940c0e5a94ebc57072499b80279d17d38356be5e9277597159ba7e4e',
+    'CustomPieMenu-1.4.0.zip': '65629bb80e9669cd3174351fa02dafbf760a2b48b85fc5d6f25b5ff64c975772',
 }
 for name, digest in FROZEN.items():
     if (root / name).exists():
