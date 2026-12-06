@@ -13,7 +13,7 @@
     overwrite the installation when it quits.
 
 .EXAMPLE
-    irm https://raw.githubusercontent.com/OWNER/custom-pie-menu/main/install.ps1 | iex
+    irm https://raw.githubusercontent.com/Jurassik94/custom-pie-menu/main/install.ps1 | iex
 
 .EXAMPLE
     .\install.ps1 -Blender "C:\Program Files\Blender Foundation\Blender 5.2\blender.exe"
@@ -31,7 +31,7 @@ param(
     # Install even if Blender is running.
     [switch]$Force,
     # Extensions repository (index.json). Override only for testing.
-    [string]$RepoUrl = 'https://github.com/OWNER/custom-pie-menu/releases/latest/download/index.json'
+    [string]$RepoUrl = 'https://github.com/Jurassik94/custom-pie-menu/releases/latest/download/index.json'
 )
 
 $ErrorActionPreference = 'Stop'

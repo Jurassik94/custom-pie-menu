@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install or update the Custom Pie Menu extension for Blender 4.2+ (macOS, Linux).
 #
-#   curl -fsSL https://raw.githubusercontent.com/OWNER/custom-pie-menu/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Jurassik94/custom-pie-menu/main/install.sh | sh
 #   sh install.sh --blender /path/to/blender
 #   sh install.sh --zip ~/Downloads/CustomPieMenu-1.4.0.zip
 #
@@ -11,7 +11,7 @@
 # Close Blender first: a running Blender would overwrite the installation when it quits.
 set -eu
 
-REPO_URL="https://github.com/OWNER/custom-pie-menu/releases/latest/download/index.json"
+REPO_URL="https://github.com/Jurassik94/custom-pie-menu/releases/latest/download/index.json"
 REPO_ID="custom_pie_menu_github"
 PACKAGE_ID="custom_pie_menu"
 BLENDER="${BLENDER:-}"

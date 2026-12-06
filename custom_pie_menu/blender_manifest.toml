@@ -7,7 +7,7 @@ tagline = "Build your own pie menus with commands, scripts and submenus"
 maintainer = "Jurij"
 type = "add-on"
 
-# website = "https://github.com/OWNER/REPO"
+website = "https://github.com/Jurassik94/custom-pie-menu"
 
 tags = ["User Interface"]
 

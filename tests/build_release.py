@@ -35,7 +35,7 @@ import json
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('output_dir', nargs='?', default=str(root))
 parser.add_argument('--index-url', default='', help='Also write index.json (a Blender extensions repository) '
-                    'whose archive_url is this URL, e.g. https://github.com/OWNER/REPO/releases/download/v1.4.0/')
+                    'whose archive_url is this URL, e.g. https://github.com/Jurassik94/custom-pie-menu/releases/download/v1.4.0/')
 parser.add_argument('--latest-copy', action='store_true',
                     help='Also write CustomPieMenu.zip, the stable "latest" download name used by the installers')
 args = parser.parse_args()

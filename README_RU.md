@@ -126,7 +126,7 @@ Custom wheel использует встроенные наборы значко
 Установка из терминала и через репозиторий с автообновлениями описана в `README.md` (раздел Installation). Кратко, для Windows при закрытом Blender:
 
 ```powershell
-irm https://raw.githubusercontent.com/OWNER/custom-pie-menu/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Jurassik94/custom-pie-menu/main/install.ps1 | iex
 ```
 
 Интерфейс аддона использует английские подписи. Эта инструкция объясняет их назначение.

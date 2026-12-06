@@ -19,13 +19,13 @@ Pick one of the three ways. Close Blender before using the terminal installers.
 **Windows** (PowerShell):
 
 ```powershell
-irm https://raw.githubusercontent.com/OWNER/custom-pie-menu/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/Jurassik94/custom-pie-menu/main/install.ps1 | iex
 ```
 
 **macOS / Linux**:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/OWNER/custom-pie-menu/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Jurassik94/custom-pie-menu/main/install.sh | sh
 ```
 
 The installer finds the newest Blender 4.2+ (`C:\Program Files\Blender Foundation\…` on Windows, `/Applications/Blender.app` on macOS, `blender` on `PATH`), adds this project's extension repository to Blender and installs and enables the add-on. To choose a Blender build, download the script and pass its path:
@@ -42,7 +42,7 @@ Blender's own **Allow Online Access** setting is not changed; the installer allo
 
 ### B. Manual ZIP
 
-1. Download **CustomPieMenu-x.y.z.zip** from the [latest release](https://github.com/OWNER/custom-pie-menu/releases/latest). Do not unpack it.
+1. Download **CustomPieMenu-x.y.z.zip** from the [latest release](https://github.com/Jurassik94/custom-pie-menu/releases/latest). Do not unpack it.
 2. In Blender: **Edit → Preferences → Get Extensions**, open the **⌄** menu at the top right, choose **Install from Disk…** and select the ZIP. (Dragging the ZIP into the Blender window also works.)
 
 The same from a terminal, without network access:
@@ -58,7 +58,7 @@ sh install.sh --zip ~/Downloads/CustomPieMenu-1.4.0.zip
 ### C. Add the repository in Blender
 
 1. **Edit → Preferences → Get Extensions → Repositories (⌄ menu) → + → Add Remote Repository**.
-2. URL: `https://github.com/OWNER/custom-pie-menu/releases/latest/download/index.json`
+2. URL: `https://github.com/Jurassik94/custom-pie-menu/releases/latest/download/index.json`
 3. Search for **Custom Pie Menu** in Get Extensions and click **Install**.
 
 This needs **Allow Online Access** (Preferences → System → Network).
