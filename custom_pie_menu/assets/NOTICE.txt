@@ -1,0 +1,12 @@
+The bundled blender_icons32.png atlas and icon identifiers come from Blender 4.2.9 LTS.
+Copyright Blender Authors / NaN Holding BV, GPL-2.0-or-later.
+Source: https://projects.blender.org/blender/blender/src/tag/v4.2.9/release/datafiles
+Icon layout reference: source/blender/editors/interface/interface_icons.cc
+
+blender_icons52.png contains the icons of Blender 5.2.2 LTS (release/datafiles/icons_svg),
+as rendered by Blender itself at 32 px and captured with tests/build_icon_atlas.py.
+Copyright Blender Authors, GPL-2.0-or-later.
+
+The distribution license text is included as GPL-2.0-or-later.txt.
+
+The eight arrow controls were drawn programmatically for Custom Pie Menu.

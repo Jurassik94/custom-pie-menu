@@ -1,0 +1,26 @@
+# Only the add-on, its tests and the repository files are tracked.
+/*
+!/.gitignore
+!/.gitattributes
+!/.github/
+!/custom_pie_menu/
+!/tests/
+!/README.md
+!/README_RU.md
+!/LICENSE
+!/install.ps1
+!/install.sh
+
+__pycache__/
+*.pyc
+*.blend1
+
+# Test profiles and output are created by the test runs.
+/tests/*
+!/tests/*.py
+!/tests/run_all.ps1
+!/tests/extension_upgrade.ps1
+# Tests of other, unrelated scripts in the same working folder.
+/tests/blender_weld_*.py
+/tests/blender_quad_patch.py
+/tests/blender_origin_bbox.py

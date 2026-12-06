@@ -1,0 +1,22 @@
+schema_version = "1.0.0"
+
+id = "custom_pie_menu"
+version = "1.4.0"
+name = "Custom Pie Menu"
+tagline = "Build your own pie menus with commands, scripts and submenus"
+maintainer = "Jurij"
+type = "add-on"
+
+# website = "https://github.com/OWNER/REPO"
+
+tags = ["User Interface"]
+
+blender_version_min = "4.2.0"
+
+license = ["SPDX:GPL-2.0-or-later"]
+
+[permissions]
+files = "Import/export pie menus and load custom icon images"
+
+[build]
+paths_exclude_pattern = ["__pycache__/", "*.pyc", "/.git/"]

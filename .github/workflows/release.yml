@@ -1,0 +1,37 @@
+name: Release
+
+# Push a tag vX.Y.Z (matching version in custom_pie_menu/blender_manifest.toml) to publish.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Check that the tag matches the add-on version
+        run: |
+          version=$(python -c "import tomllib; print(tomllib.load(open('custom_pie_menu/blender_manifest.toml','rb'))['version'])")
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "Tag $GITHUB_REF_NAME does not match version $version"; exit 1; }
+
+      - name: Build the ZIP and the extension listing
+        run: >
+          python tests/build_release.py dist --latest-copy
+          --index-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/"
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --title "Custom Pie Menu ${GITHUB_REF_NAME#v}"
+          --generate-notes
