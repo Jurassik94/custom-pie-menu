@@ -56,13 +56,14 @@ function Find-Blender {
     throw 'Blender 4.2 or newer was not found. Pass -Blender "C:\path\to\blender.exe".'
 }
 
-function Invoke-Blender([string[]]$Arguments) {
+function Invoke-Blender([string]$Exe, [string[]]$Arguments) {
     # Never pass --factory-startup: Blender would save factory preferences over the user's.
     # Blender writes progress and harmless warnings to stderr; keep them as text.
+    # Returns the exit code and the output: no script-scope variables, so the installer also
+    # works when run as a script block (& ([scriptblock]::Create((irm ...))) -Force).
     $ErrorActionPreference = 'Continue'
-    $output = & $script:exe @Arguments 2>&1 | ForEach-Object { "$_" }
-    $script:lastOutput = $output -join "`n"
-    return $LASTEXITCODE
+    $output = & $Exe @Arguments 2>&1 | ForEach-Object { "$_" }
+    [pscustomobject]@{ Code = $LASTEXITCODE; Text = ($output -join "`n") }
 }
 
 $exe = Find-Blender
@@ -75,33 +76,33 @@ if ($running -and -not $Force) {
 
 if ($Zip) {
     if (-not (Test-Path $Zip)) { throw "ZIP not found: $Zip" }
-    $code = Invoke-Blender @('--command', 'extension', 'install-file', '-r', 'user_default', '-e', (Resolve-Path $Zip).Path)
-    if ($code -ne 0 -or $lastOutput -notmatch 'Installed') { Write-Host $lastOutput; throw 'Installation failed.' }
+    $run = Invoke-Blender $exe @('--command', 'extension', 'install-file', '-r', 'user_default', '-e', (Resolve-Path $Zip).Path)
+    if ($run.Code -ne 0 -or $run.Text -notmatch 'Installed') { Write-Host $run.Text; throw 'Installation failed.' }
     Write-Host 'Custom Pie Menu installed from the ZIP and enabled.' -ForegroundColor Green
 } else {
-    [void](Invoke-Blender @('--command', 'extension', 'repo-list'))
+    $run = Invoke-Blender $exe @('--command', 'extension', 'repo-list')
     # The repository may also have been added by hand under another name: look for its URL.
-    if ($lastOutput -notmatch ('url: "' + [regex]::Escape($RepoUrl) + '"')) {
-        $code = Invoke-Blender @('--command', 'extension', 'repo-add', $RepoId, '--name', 'Custom Pie Menu (GitHub)', '--url', $RepoUrl)
-        if ($code -ne 0) { Write-Host $lastOutput; throw 'Could not add the Custom Pie Menu repository to Blender.' }
+    if ($run.Text -notmatch ('url: "' + [regex]::Escape($RepoUrl) + '"')) {
+        $run = Invoke-Blender $exe @('--command', 'extension', 'repo-add', $RepoId, '--name', 'Custom Pie Menu (GitHub)', '--url', $RepoUrl)
+        if ($run.Code -ne 0) { Write-Host $run.Text; throw 'Could not add the Custom Pie Menu repository to Blender.' }
         Write-Host 'Added the Custom Pie Menu repository to Blender.'
     }
     # Installed from this repository? (A copy installed from a ZIP lives in another repository.)
-    [void](Invoke-Blender @('--command', 'extension', 'list'))
+    $run = Invoke-Blender $exe @('--command', 'extension', 'list')
     $installed = $false
     $current = ''
-    foreach ($line in $lastOutput -split "`r?`n") {
+    foreach ($line in $run.Text -split "`r?`n") {
         if ($line -match '^Repository: .*\(id=([^)]+)\)') { $current = $Matches[1] }
         elseif ($line -match "^\s+$PackageId \[installed" -and $current -like "$RepoId*") { $installed = $true }
     }
     # --online-mode allows network access for this command only; the user's setting is unchanged.
     if ($installed) {
-        $code = Invoke-Blender @('--online-mode', '--command', 'extension', 'update', '-s')
-        if ($code -ne 0) { Write-Host $lastOutput; throw 'Update failed.' }
+        $run = Invoke-Blender $exe @('--online-mode', '--command', 'extension', 'update', '-s')
+        if ($run.Code -ne 0) { Write-Host $run.Text; throw 'Update failed.' }
         Write-Host 'Custom Pie Menu is up to date.' -ForegroundColor Green
     } else {
-        $code = Invoke-Blender @('--online-mode', '--command', 'extension', 'install', $PackageId, '-s', '-e')
-        if ($code -ne 0 -or $lastOutput -notmatch 'Installed') { Write-Host $lastOutput; throw 'Installation failed.' }
+        $run = Invoke-Blender $exe @('--online-mode', '--command', 'extension', 'install', $PackageId, '-s', '-e')
+        if ($run.Code -ne 0 -or $run.Text -notmatch 'Installed') { Write-Host $run.Text; throw 'Installation failed.' }
         Write-Host 'Custom Pie Menu installed and enabled. Start Blender and hold Ctrl+Shift+Q in the 3D Viewport.' -ForegroundColor Green
     }
 }
