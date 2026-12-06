@@ -1,4 +1,4 @@
-﻿name: Release
+name: Release
 
 # Push a tag vX.Y.Z (matching version in custom_pie_menu/blender_manifest.toml) to publish.
 on:
